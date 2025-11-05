@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Geometry Dash - Corrigé</title>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+    background: #222;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+  }
+
+  #menu, #game {
+    position: relative;
+    width: 80vw;
+    max-width: 900px;
+    height: 80vh;
+    background: linear-gradient(to bottom, #4a90e2, #50e3c2);
+    border-radius: 15px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  #menu h1 { color: #fff; margin-top: 40px; font-size: 40px; }
+  .btn { margin: 15px; padding: 15px 40px; font-size: 22px; border: none; border-radius: 10px; background-color: #ff0; cursor: pointer; transition: 0.2s; }
+  .btn:hover { background-color: #ffd700; }
+
+  #player {
+    position: absolute;
+    width: 50px;
+    height: 50px;
+    bottom: 50px;
+    left: 100px;
+    border-radius: 5px;
+    background-color: #ff0;
+    z-index: 10;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+  }
+
+  .eye {
+    width: 8px;
+    height: 8px;
+    background: black;
+    border-radius: 50%;
+    margin: 0 5px;
+  }
+  .mouth {
+    width: 20px;
+    height: 5px;
+    background: black;
+    margin-top: 2px;
+    border-radius: 2px;
+  }
+
+  .obstacle { position: absolute; width: 50px; bottom: 50px; border-radius: 5px; }
+  .platform { position: absolute; width: 150px; height: 20px; border-radius: 5px; }
+
+  #ground { position: absolute; bottom: 0; left: 0; width: 100%; height: 50px; background-color: #333; z-index: 5; }
+
+  #score { position: absolute; top: 20px; left: 20px; font-size: 24px; color: #fff; z-index: 100; }
+  #level { position: absolute; top: 50px; left: 20px; font-size: 20px; color: #fff; z-index: 100; }
+
+  .bg-layer {
+    position: absolute;
+    width: 200%;
+    height: 100%;
+    background: repeating-linear-gradient(to right, rgba(255,255,255,0.1) 0 5px, transparent 5px 20px);
+    animation: scroll 10s linear infinite;
+    z-index: 1;
+  }
+  @keyframes scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <h1>Ultimate Geometry Dash</h1>
+  <button class="btn" id="playBtn">Play</button>
+  <button class="btn" id="instructionsBtn">Instructions</button>
+  <button class="btn" id="highscoreBtn">High Score</button>
+</div>
+
+<div id="game" style="display:none;">
+  <div class="bg-layer"></div>
+  <div id="ground"></div>
+  <div id="player">
+    <div style="display:flex;">
+      <div class="eye"></div>
+      <div class="eye"></div>
+    </div>
+    <div class="mouth"></div>
+  </div>
+  <div id="score">Score: 0</div>
+  <div id="level">Level: 1</div>
+</div>
+
+<script>
+const menu = document.getElementById('menu');
+const game = document.getElementById('game');
+const playBtn = document.getElementById('playBtn');
+const instructionsBtn = document.getElementById('instructionsBtn');
+const highscoreBtn = document.getElementById('highscoreBtn');
+const player = document.getElementById('player');
+const scoreDisplay = document.getElementById('score');
+const levelDisplay = document.getElementById('level');
+
+const groundHeight = 50;
+let playerBottom = groundHeight;
+let jumping = false;
+let gravity = 5;
+let obstacles = [];
+let platforms = [];
+let score = 0;
+let gameSpeed = 5;
+let gameInterval, obstacleInterval, platformInterval;
+let level = 1;
+
+// Menu
+playBtn.addEventListener('click',()=>{menu.style.display='none'; game.style.display='block'; startGame();});
+instructionsBtn.addEventListener('click',()=>{alert("Touch / Space to jump.\nLand on platforms to avoid obstacles.\nScore increases over time.");});
+highscoreBtn.addEventListener('click',()=>{alert("High Score: "+(localStorage.getItem('highscore')||0));});
+
+// Jump function
+function jump(){
+  if(jumping) return;
+  jumping = true;
+  let jumpHeight = 0;
+  const up = setInterval(()=>{
+    if(jumpHeight >= 150){
+      clearInterval(up);
+      const down = setInterval(()=>{
+        // Vérifier collision avec plateformes ou sol
+        let onSurface = false;
+
+        platforms.forEach(plat=>{
+          let platLeft = game.offsetWidth - parseFloat(plat.style.right);
+          let platRight = platLeft + parseFloat(plat.style.width);
+          let platTop = parseFloat(plat.style.bottom) + parseFloat(plat.style.height);
+          let platBottom = parseFloat(plat.style.bottom);
+
+          if(playerBottom >= platBottom && playerBottom <= platTop && player.offsetLeft + 50 > platLeft && player.offsetLeft < platRight){
+            playerBottom = platTop;
+            onSurface = true;
+          }
+        });
+
+        if(playerBottom <= groundHeight){ playerBottom = groundHeight; onSurface = true; }
+
+        if(onSurface){ clearInterval(down); jumping = false; player.style.bottom = playerBottom + 'px'; }
+        else { playerBottom -= gravity; player.style.bottom = playerBottom + 'px'; }
+
+      },20);
+    } else { playerBottom += gravity; jumpHeight += gravity; player.style.bottom = playerBottom + 'px'; }
+  },20);
+}
+document.addEventListener('touchstart', jump);
+document.addEventListener('keydown', e=>{ if(e.code==='Space') jump(); });
+
+function randomColor(){const colors=['#f00','#0f0','#00f','#ff0','#0ff','#f0f','#fff','#ffa500']; return colors[Math.floor(Math.random()*colors.length)];}
+
+// Obstacles au sol
+function createObstacle(){
+  const obs = document.createElement('div');
+  obs.classList.add('obstacle');
+  obs.style.height = `${50 + Math.random()*50 + level*10}px`;
+  obs.style.right = '-60px';
+  obs.style.backgroundColor = randomColor();
+  game.appendChild(obs);
+  obstacles.push(obs);
+
+  // Ajouter un 2e obstacle proche pour difficulté
+  if(Math.random() > 0.5){
+    const obs2 = document.createElement('div');
+    obs2.classList.add('obstacle');
+    obs2.style.height = `${50 + Math.random()*50 + level*10}px`;
+    obs2.style.right = '-150px';
+    obs2.style.backgroundColor = randomColor();
+    game.appendChild(obs2);
+    obstacles.push(obs2);
+  }
+}
+
+// Plateformes
+function createPlatform(){
+  const plat = document.createElement('div');
+  plat.classList.add('platform');
+  plat.style.bottom = `${100 + Math.random()*150}px`;
+  plat.style.right = '-200px';
+  plat.style.backgroundColor = randomColor();
+  game.appendChild(plat);
+  platforms.push(plat);
+}
+
+// Mouvement & collision
+function moveObjects(){
+  obstacles.forEach((obs,index)=>{
+    let right = parseFloat(obs.style.right); 
+    right += gameSpeed; 
+    obs.style.right = right+'px';
+
+    let obsLeft = game.offsetWidth - right;
+    let obsRight = obsLeft + 50;
+    let obsBottom = groundHeight;
+    let obsTop = obsBottom + parseFloat(obs.style.height);
+
+    let playerTop = playerBottom + 50;
+    let playerLeft = 100;
+    let playerRight = playerLeft + 50;
+
+    // Collision correcte
+    if(playerBottom < obsTop && playerTop > obsBottom && playerRight > obsLeft && playerLeft < obsRight){
+      gameOver();
+    }
+
+    if(right > game.offsetWidth + 60){ obs.remove(); obstacles.splice(index,1); score++; scoreDisplay.textContent = "Score: "+score;
+      if(score % 5 === 0) gameSpeed += 0.5;
+      level = Math.floor(score/10)+1; levelDisplay.textContent = "Level: "+level;
+    }
+  });
+
+  platforms.forEach((plat,index)=>{
+    let right = parseFloat(plat.style.right); 
+    right += gameSpeed; 
+    plat.style.right = right+'px';
+    if(right > game.offsetWidth + 200){ plat.remove(); platforms.splice(index,1);}
+  });
+
+  gameInterval = requestAnimationFrame(moveObjects);
+}
+
+// Game over
+function gameOver(){
+  cancelAnimationFrame(gameInterval);
+  clearInterval(obstacleInterval);
+  clearInterval(platformInterval);
+  let highscore = localStorage.getItem('highscore') || 0;
+  if(score > highscore) localStorage.setItem('highscore', score);
+  alert("Game Over! Score: "+score+" | Level: "+level);
+  location.reload();
+}
+
+// Start
+function startGame(){
+  createObstacle();
+  createPlatform();
+  moveObjects();
+  obstacleInterval = setInterval(createObstacle, Math.max(1500 - level*50, 800));
+  platformInterval = setInterval(createPlatform, Math.max(3000 - level*100, 1500));
+}
+</script>
+</body>
+</html>
